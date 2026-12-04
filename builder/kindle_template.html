@@ -1,0 +1,154 @@
+<title>Family Week Board</title>
+<style>
+  :root { --bg:#ffffff; --ink:#000000; --mid:#333333; --rule:#000000; --soft:#8a8a8a; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg:#ffffff; --ink:#000000; --mid:#333333; --rule:#000000; --soft:#8a8a8a; } }
+  :root[data-theme="dark"] { --bg:#ffffff; --ink:#000000; --mid:#333333; --rule:#000000; --soft:#8a8a8a; }
+  html, body { background: var(--bg); color: var(--ink); }
+  body { margin: 0; font-family: Georgia, "Songti SC", "PingFang SC", serif; font-size: 26px; line-height: 1.35; -webkit-text-size-adjust: 100%; }
+  .wrap { padding: 20px 22px 34px; max-width: 900px; margin: 0 auto; }
+  .head { border-bottom: 4px solid var(--rule); padding-bottom: 12px; margin-bottom: 16px; }
+  .date { font-size: 44px; font-weight: bold; line-height: 1.15; }
+  .clocks { font-size: 24px; margin-top: 8px; }
+  .clocks b { font-size: 28px; }
+  .tabs { margin: 0 0 8px; }
+  .tabs a { display: inline-block; font-size: 28px; font-weight: bold; padding: 12px 28px; margin: 0 8px 8px 0; border: 3px solid var(--ink); color: var(--ink); text-decoration: none; }
+  .tabs a.on { background: var(--ink); color: var(--bg); }
+  h2 { font-size: 30px; margin: 26px 0 4px; padding: 6px 10px; background: var(--ink); color: var(--bg); }
+  h2.later { background: transparent; color: var(--ink); border-bottom: 3px solid var(--rule); padding: 4px 0; }
+  .ev { padding: 12px 4px 14px; border-bottom: 1px solid var(--soft); }
+  .ev .tm { font-size: 30px; font-weight: bold; }
+  .ev .bj { font-size: 20px; color: var(--mid); margin-left: 10px; font-weight: normal; }
+  .ev .who { font-size: 22px; font-weight: bold; letter-spacing: .04em; text-transform: uppercase; margin-top: 4px; }
+  .ev .ttl { font-size: 28px; margin-top: 2px; }
+  .ev .meta { font-size: 20px; color: var(--mid); font-style: italic; margin-top: 2px; }
+  .later-day .ev { padding: 9px 4px 10px; }
+  .later-day .ev .tm { font-size: 24px; }
+  .later-day .ev .ttl { font-size: 24px; }
+  .later-day .ev .who { font-size: 19px; }
+  .past { color: var(--soft); }
+  .past .bj, .past .meta { color: var(--soft); }
+  .next { border: 3px solid var(--ink); padding: 12px 12px 14px; margin: 6px 0; }
+  .next .tag { font-size: 18px; font-weight: bold; letter-spacing: .1em; text-transform: uppercase; }
+  .q { border: 2px solid var(--ink); padding: 0 6px; }
+  .none { padding: 10px 4px; color: var(--mid); font-style: italic; }
+  .foot { margin-top: 28px; font-size: 18px; color: var(--mid); border-top: 1px solid var(--soft); padding-top: 10px; }
+</style>
+<div class="wrap">
+  <div class="head">
+    <div class="date" id="date">Family Week</div>
+    <div class="clocks" id="clocks"></div>
+  </div>
+  <div class="tabs"><a href="#today" id="t-today">Today</a><a href="#all" id="t-all">This week</a></div>
+  <div id="board"></div>
+  <div class="foot">Zhong &amp; Da Family Calendar · read-only display · schedule as of __STAMP__ · page refreshes itself every 15 min</div>
+</div>
+<script>
+var EVENTS = __DATA__;
+(function () {
+  var NAMES = { zhong: "Zhong", da: "Da", amber: "Amber", avery: "Avery", aiden: "Aiden" };
+  var CODES = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
+  var DOW = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+  var DOW_CN = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+  var MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+
+  function pad(n) { return (n < 10 ? "0" : "") + n; }
+  function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+  function toMin(h) { var p = String(h || "0:0").split(":"); return (+p[0] || 0) * 60 + (+p[1] || 0); }
+  function ampm(m) { m = ((m % 1440) + 1440) % 1440; var h = Math.floor(m / 60), mm = m % 60, s = h >= 12 ? "pm" : "am"; h = h % 12; if (!h) h = 12; return h + (mm ? ":" + pad(mm) : "") + s; }
+
+  // US Pacific DST, computed by rule so it works without Intl time zones.
+  function nthSunday(y, mo, n) { var d = new Date(Date.UTC(y, mo, 1)); var first = (7 - d.getUTCDay()) % 7 + 1; return first + (n - 1) * 7; }
+  function laOffsetHours(utcMs) {
+    var y = new Date(utcMs).getUTCFullYear();
+    var start = Date.UTC(y, 2, nthSunday(y, 2, 2), 10);  // 2am PST = 10:00 UTC
+    var end = Date.UTC(y, 10, nthSunday(y, 10, 1), 9);   // 2am PDT = 09:00 UTC
+    return (utcMs >= start && utcMs < end) ? -7 : -8;
+  }
+  // A "wall" date: a Date whose UTC fields hold LA local time.
+  function laWall(utcMs) { return new Date(utcMs + laOffsetHours(utcMs) * 3600000); }
+  function isoW(w) { return w.getUTCFullYear() + "-" + pad(w.getUTCMonth() + 1) + "-" + pad(w.getUTCDate()); }
+
+  function bjOf(dayWall, min) {
+    // dayWall = LA midnight (wall); find the real UTC instant, then add 8h.
+    var guessUtc = dayWall.getTime() + min * 60000 + 8 * 3600000;
+    var utc = dayWall.getTime() + min * 60000 - laOffsetHours(guessUtc) * 3600000;
+    var b = new Date(utc + 8 * 3600000);
+    var dayDiff = Math.round((Date.UTC(b.getUTCFullYear(), b.getUTCMonth(), b.getUTCDate()) - dayWall.getTime()) / 86400000);
+    return ampm(b.getUTCHours() * 60 + b.getUTCMinutes()) + (dayDiff > 0 ? " +1" : "");
+  }
+
+  function who(p) {
+    if (!p || !p.length) return '<span class="q">Unassigned</span>';
+    if (p.length >= 5) return "Everyone";
+    var out = []; for (var i = 0; i < p.length; i++) out.push(esc(NAMES[p[i]] || p[i]));
+    return out.join(" + ");
+  }
+
+  function eventsOn(dayWall) {
+    var ds = isoW(dayWall), code = CODES[dayWall.getUTCDay()], list = [];
+    for (var i = 0; i < EVENTS.length; i++) {
+      var e = EVENTS[i], hit;
+      if (e.x && e.x.length) { hit = false; for (var j = 0; j < e.x.length; j++) if (e.x[j] === ds) hit = true; }
+      else { hit = false; for (var k = 0; k < e.d.length; k++) if (e.d[k] === code) hit = true; }
+      if (hit) list.push(e);
+    }
+    list.sort(function (a, b) { return (b.all ? 1 : 0) - (a.all ? 1 : 0) || toMin(a.s) - toMin(b.s) || toMin(a.e) - toMin(b.e); });
+    return list;
+  }
+
+  function dayTable(dayWall, isToday, nowMin) {
+    var list = eventsOn(dayWall);
+    if (!list.length) return '<div class="none">Nothing scheduled</div>';
+    var h = '<div class="' + (isToday ? "today-day" : "later-day") + '">';
+    var marked = false;
+    for (var i = 0; i < list.length; i++) {
+      var e = list[i], s = toMin(e.s), en = e.all ? 1440 : toMin(e.e), cls = "ev";
+      var isNext = false;
+      if (isToday && en <= nowMin) cls += " past";
+      else if (isToday && !marked) { cls += " next"; marked = true; isNext = true; }
+      var meta = [];
+      if (e.dr) meta.push(esc(NAMES[e.dr] || (e.dr === "yuqin" ? "Grandma" : e.dr)) + " drives");
+      if (e.src) meta.push(esc(e.src));
+      h += '<div class="' + cls + '">' +
+        (isNext ? '<div class="tag">' + (s <= nowMin ? "Now" : "Next") + "</div>" : "") +
+        '<div class="tm">' + (e.all ? "All day" : ampm(s) + " – " + ampm(en)) +
+        (isToday && !e.all ? '<span class="bj">北京 ' + esc(bjOf(dayWall, s)) + "</span>" : "") + "</div>" +
+        '<div class="who">' + who(e.p) + "</div>" +
+        '<div class="ttl">' + esc(e.t) + "</div>" +
+        (meta.length ? '<div class="meta">' + meta.join(" · ") + "</div>" : "") +
+        "</div>";
+    }
+    return h + "</div>";
+  }
+
+  function render() {
+    var nowUtc = new Date().getTime();
+    var w = laWall(nowUtc);
+    var nowMin = w.getUTCHours() * 60 + w.getUTCMinutes();
+    var b = new Date(nowUtc + 8 * 3600000);
+    document.getElementById("date").innerHTML = DOW[w.getUTCDay()] + ", " + MON[w.getUTCMonth()] + " " + w.getUTCDate();
+    document.getElementById("clocks").innerHTML =
+      "Pleasanton <b>" + ampm(nowMin) + "</b> &nbsp;·&nbsp; 北京 <b>" + ampm(b.getUTCHours() * 60 + b.getUTCMinutes()) + "</b> " +
+      DOW_CN[b.getUTCDay()] + " " + (b.getUTCMonth() + 1) + "/" + b.getUTCDate();
+
+    var today = new Date(Date.UTC(w.getUTCFullYear(), w.getUTCMonth(), w.getUTCDate()));
+    var tab = (location.hash === "#all") ? "all" : "today";
+    document.getElementById("t-today").className = tab === "today" ? "on" : "";
+    document.getElementById("t-all").className = tab === "all" ? "on" : "";
+    var h = "<h2>Today · " + DOW[w.getUTCDay()] + " " + (w.getUTCMonth() + 1) + "/" + w.getUTCDate() + "</h2>" + dayTable(today, true, nowMin);
+    if (tab === "today") { document.getElementById("board").innerHTML = h; return; }
+    for (var i = 1; i <= 6; i++) {
+      var d = new Date(today.getTime() + i * 86400000);
+      h += '<h2 class="later">' + (i === 1 ? "Tomorrow · " : "") + DOW[d.getUTCDay()] + " " + (d.getUTCMonth() + 1) + "/" + d.getUTCDate() + "</h2>" + dayTable(d, false, 0);
+    }
+    document.getElementById("board").innerHTML = h;
+  }
+
+  render();
+  window.onhashchange = render;
+  var lnks = [document.getElementById("t-today"), document.getElementById("t-all")];
+  for (var li = 0; li < lnks.length; li++) lnks[li].onclick = function () { location.hash = this.getAttribute("href"); render(); return false; };
+  setInterval(render, 5 * 60000);
+  setTimeout(function () { location.reload(); }, 15 * 60000);
+})();
+</script>
