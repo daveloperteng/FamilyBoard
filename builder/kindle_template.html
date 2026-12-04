@@ -4,7 +4,7 @@
   @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg:#ffffff; --ink:#000000; --mid:#333333; --rule:#000000; --soft:#8a8a8a; } }
   :root[data-theme="dark"] { --bg:#ffffff; --ink:#000000; --mid:#333333; --rule:#000000; --soft:#8a8a8a; }
   html, body { background: var(--bg); color: var(--ink); }
-  body { margin: 0; font-family: Georgia, "Songti SC", "PingFang SC", serif; font-size: 26px; line-height: 1.35; -webkit-text-size-adjust: 100%; }
+  body { margin: 0; font-weight: bold; font-family: Georgia, "Songti SC", "PingFang SC", serif; font-size: 26px; line-height: 1.35; -webkit-text-size-adjust: 100%; }
   .wrap { padding: 20px 22px 34px; max-width: 900px; margin: 0 auto; }
   .head { border-bottom: 4px solid var(--rule); padding-bottom: 12px; margin-bottom: 16px; }
   .date { font-size: 44px; font-weight: bold; line-height: 1.15; }
@@ -15,22 +15,16 @@
   .tabs a.on { background: var(--ink); color: var(--bg); }
   h2 { font-size: 30px; margin: 26px 0 4px; padding: 6px 10px; background: var(--ink); color: var(--bg); }
   h2.later { background: transparent; color: var(--ink); border-bottom: 3px solid var(--rule); padding: 4px 0; }
-  .ev { padding: 12px 4px 14px; border-bottom: 1px solid var(--soft); }
-  .ev .tm { font-size: 30px; font-weight: bold; }
-  .ev .bj { font-size: 20px; color: var(--mid); margin-left: 10px; font-weight: normal; }
-  .ev .who { font-size: 22px; font-weight: bold; letter-spacing: .04em; text-transform: uppercase; margin-top: 4px; }
-  .ev .ttl { font-size: 28px; margin-top: 2px; }
-  .ev .meta { font-size: 20px; color: var(--mid); font-style: italic; margin-top: 2px; }
-  .later-day .ev { padding: 9px 4px 10px; }
-  .later-day .ev .tm { font-size: 24px; }
-  .later-day .ev .ttl { font-size: 24px; }
-  .later-day .ev .who { font-size: 19px; }
+  .ev { display: table; table-layout: fixed; width: 100%; box-sizing: border-box; padding: 14px 4px; border-bottom: 1px solid var(--soft); }
+  .ev > div { display: table-cell; vertical-align: top; }
+  .ev .tm { width: 8.4em; white-space: nowrap; padding-right: 14px; }
+  .ev .who { width: 6em; padding-right: 14px; }
+  .later-day .ev { padding: 11px 4px; font-size: 23px; }
   .past { color: var(--soft); }
-  .past .bj, .past .meta { color: var(--soft); }
-  .next { border: 3px solid var(--ink); padding: 12px 12px 14px; margin: 6px 0; }
-  .next .tag { font-size: 18px; font-weight: bold; letter-spacing: .1em; text-transform: uppercase; }
+  .next { border: 3px solid var(--ink); }
   .q { border: 2px solid var(--ink); padding: 0 6px; }
   .none { padding: 10px 4px; color: var(--mid); font-style: italic; }
+  .tabs a.rf { float: right; margin-right: 0; }
   .foot { margin-top: 28px; font-size: 18px; color: var(--mid); border-top: 1px solid var(--soft); padding-top: 10px; }
 </style>
 <div class="wrap">
@@ -38,7 +32,7 @@
     <div class="date" id="date">Family Week</div>
     <div class="clocks" id="clocks"></div>
   </div>
-  <div class="tabs"><a href="#today" id="t-today">Today</a><a href="#all" id="t-all">This week</a></div>
+  <div class="tabs"><a href="#today" id="t-today">Today 今天</a><a href="#all" id="t-all">This week 本周</a><a href="#refresh" id="t-refresh" class="rf">↻ 刷新</a></div>
   <div id="board"></div>
   <div class="foot">Zhong &amp; Da Family Calendar · read-only display · schedule as of __STAMP__ · page refreshes itself every 15 min</div>
 </div>
@@ -98,24 +92,17 @@ var EVENTS = __DATA__;
 
   function dayTable(dayWall, isToday, nowMin) {
     var list = eventsOn(dayWall);
-    if (!list.length) return '<div class="none">Nothing scheduled</div>';
+    if (!list.length) return '<div class="none">Nothing scheduled 无安排</div>';
     var h = '<div class="' + (isToday ? "today-day" : "later-day") + '">';
     var marked = false;
     for (var i = 0; i < list.length; i++) {
       var e = list[i], s = toMin(e.s), en = e.all ? 1440 : toMin(e.e), cls = "ev";
-      var isNext = false;
       if (isToday && en <= nowMin) cls += " past";
-      else if (isToday && !marked) { cls += " next"; marked = true; isNext = true; }
-      var meta = [];
-      if (e.dr) meta.push(esc(NAMES[e.dr] || (e.dr === "yuqin" ? "Grandma" : e.dr)) + " drives");
-      if (e.src) meta.push(esc(e.src));
+      else if (isToday && !marked) { cls += " next"; marked = true; }
       h += '<div class="' + cls + '">' +
-        (isNext ? '<div class="tag">' + (s <= nowMin ? "Now" : "Next") + "</div>" : "") +
-        '<div class="tm">' + (e.all ? "All day" : ampm(s) + " – " + ampm(en)) +
-        (isToday && !e.all ? '<span class="bj">北京 ' + esc(bjOf(dayWall, s)) + "</span>" : "") + "</div>" +
+        '<div class="tm">' + (e.all ? "All day 全天" : ampm(s) + "–" + ampm(en)) + "</div>" +
         '<div class="who">' + who(e.p) + "</div>" +
-        '<div class="ttl">' + esc(e.t) + "</div>" +
-        (meta.length ? '<div class="meta">' + meta.join(" · ") + "</div>" : "") +
+        '<div class="ttl">' + esc(e.t) + (e.z ? "<br>" + esc(e.z) : "") + "</div>" +
         "</div>";
     }
     return h + "</div>";
@@ -126,26 +113,30 @@ var EVENTS = __DATA__;
     var w = laWall(nowUtc);
     var nowMin = w.getUTCHours() * 60 + w.getUTCMinutes();
     var b = new Date(nowUtc + 8 * 3600000);
-    document.getElementById("date").innerHTML = DOW[w.getUTCDay()] + ", " + MON[w.getUTCMonth()] + " " + w.getUTCDate();
-    document.getElementById("clocks").innerHTML =
-      "Pleasanton <b>" + ampm(nowMin) + "</b> &nbsp;·&nbsp; 北京 <b>" + ampm(b.getUTCHours() * 60 + b.getUTCMinutes()) + "</b> " +
-      DOW_CN[b.getUTCDay()] + " " + (b.getUTCMonth() + 1) + "/" + b.getUTCDate();
+    document.getElementById("date").innerHTML = DOW[w.getUTCDay()] + " " + DOW_CN[w.getUTCDay()] + " · " +
+      MON[w.getUTCMonth()] + " " + w.getUTCDate() + " · " + (w.getUTCMonth() + 1) + "月" + w.getUTCDate() + "日";
+    document.getElementById("clocks").innerHTML = "Pleasanton " + ampm(nowMin);
 
     var today = new Date(Date.UTC(w.getUTCFullYear(), w.getUTCMonth(), w.getUTCDate()));
     var tab = (location.hash === "#all") ? "all" : "today";
     document.getElementById("t-today").className = tab === "today" ? "on" : "";
     document.getElementById("t-all").className = tab === "all" ? "on" : "";
-    var h = "<h2>Today · " + DOW[w.getUTCDay()] + " " + (w.getUTCMonth() + 1) + "/" + w.getUTCDate() + "</h2>" + dayTable(today, true, nowMin);
+    var h = "<h2>Today 今天 · " + DOW[w.getUTCDay()] + " " + DOW_CN[w.getUTCDay()] + " " + (w.getUTCMonth() + 1) + "/" + w.getUTCDate() + "</h2>" + dayTable(today, true, nowMin);
     if (tab === "today") { document.getElementById("board").innerHTML = h; return; }
     for (var i = 1; i <= 6; i++) {
       var d = new Date(today.getTime() + i * 86400000);
-      h += '<h2 class="later">' + (i === 1 ? "Tomorrow · " : "") + DOW[d.getUTCDay()] + " " + (d.getUTCMonth() + 1) + "/" + d.getUTCDate() + "</h2>" + dayTable(d, false, 0);
+      h += '<h2 class="later">' + (i === 1 ? "Tomorrow 明天 · " : "") + DOW[d.getUTCDay()] + " " + DOW_CN[d.getUTCDay()] + " " + (d.getUTCMonth() + 1) + "/" + d.getUTCDate() + "</h2>" + dayTable(d, false, 0);
     }
     document.getElementById("board").innerHTML = h;
   }
 
   render();
   window.onhashchange = render;
+  document.getElementById("t-refresh").onclick = function () {
+    var tab = location.hash === "#all" ? "#all" : "#today";
+    location.replace(location.pathname + "?r=" + new Date().getTime() + tab);
+    return false;
+  };
   var lnks = [document.getElementById("t-today"), document.getElementById("t-all")];
   for (var li = 0; li < lnks.length; li++) lnks[li].onclick = function () { location.hash = this.getAttribute("href"); render(); return false; };
   setInterval(render, 5 * 60000);
